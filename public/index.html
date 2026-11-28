@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OM Dairy" />
   <title>OM Dairy — Brand &amp; Net Amount Manager</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body >
@@ -11,6 +17,7 @@
   <div id="auth-view" class="auth-screen hidden">
     <div class="auth-card">
       <div class="auth-top-controls">
+        <button type="button" class="btn btn-primary btn-sm hidden" data-install-app data-i18n="installAppBtn">📲 Install App</button>
         <button type="button" class="btn btn-outline btn-sm dark-toggle-btn" data-toggle-dark>🌙 Dark</button>
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-set-lang="en">EN</button>
@@ -71,6 +78,7 @@
       </nav>
 
       <div class="topbar-actions">
+        <button type="button" class="btn btn-primary btn-sm hidden" data-install-app data-i18n="installAppBtn">📲 Install App</button>
         <button type="button" class="btn btn-outline btn-sm dark-toggle-btn" data-toggle-dark>🌙 Dark</button>
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-set-lang="en">EN</button>

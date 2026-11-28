@@ -122,6 +122,8 @@
       dateLabel: 'Date',
       darkModeBtn: '🌙 Dark',
       lightModeBtn: '☀️ Light',
+      installAppBtn: '📲 Install App',
+      appInstalledToast: 'OM Dairy installed on your device!',
     },
     mr: {
       authSubtitle: 'ब्रँड खातेवही आणि मासिक नोंदी',
@@ -245,6 +247,8 @@
       dateLabel: 'तारीख',
       darkModeBtn: '🌙 रात्र मोड',
       lightModeBtn: '☀️ दिवस मोड',
+      installAppBtn: '📲 अ‍ॅप इन्स्टॉल करा',
+      appInstalledToast: 'ओम डेअरी अ‍ॅप तुमच्या फोनवर इन्स्टॉल झाले!',
     },
   };
 
@@ -1197,6 +1201,36 @@
 
   document.querySelectorAll('[data-close-modal]').forEach((el) => {
     el.addEventListener('click', () => closeModal(el.dataset.closeModal));
+  });
+
+  // ---- PWA INSTALL & SERVICE WORKER ----
+  let deferredInstallPrompt = null;
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.querySelectorAll('[data-install-app]').forEach((btn) => btn.classList.remove('hidden'));
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    document.querySelectorAll('[data-install-app]').forEach((btn) => btn.classList.add('hidden'));
+    showToast(t('appInstalledToast'));
+  });
+
+  document.addEventListener('click', async (e) => {
+    const installBtn = e.target.closest('[data-install-app]');
+    if (!installBtn || !deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+    if (choice && choice.outcome === 'accepted') {
+      deferredInstallPrompt = null;
+      document.querySelectorAll('[data-install-app]').forEach((btn) => btn.classList.add('hidden'));
+    }
   });
 
   applyTranslations();
