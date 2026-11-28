@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OM Dairy — Brand &amp; Net Amount Manager</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body >
+  <!-- AUTH VIEW -->
+  <div id="auth-view" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-top-controls">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-set-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="mr">मराठी</button>
+        </div>
+      </div>
+
+      <div class="auth-logo">🥛</div>
+      <h1 id="auth-dairy-title">OM Dairy</h1>
+      <p class="auth-subtitle" data-i18n="authSubtitle">Brand Ledger &amp; Monthly Records</p>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-mode="login" data-i18n="loginTab">Login</button>
+        <button type="button" class="auth-tab" data-auth-mode="register" data-i18n="registerTab">New Account</button>
+      </div>
+
+      <form id="auth-form">
+        <div class="field">
+          <label for="auth-username" data-i18n="usernameLabel">Username</label>
+          <input id="auth-username" type="text" required autocomplete="username" data-i18n-placeholder="usernamePlaceholder" placeholder="e.g. owner" />
+        </div>
+        <div id="auth-display-wrap" class="field hidden">
+          <label for="auth-displayname" data-i18n="displayNameLabel">Display Name</label>
+          <input id="auth-displayname" type="text" data-i18n-placeholder="displayNamePlaceholder" placeholder="e.g. OM Dairy Manager" />
+        </div>
+        <div class="field">
+          <label for="auth-password" data-i18n="passwordLabel">PIN / Password</label>
+          <input id="auth-password" type="password" required autocomplete="current-password" data-i18n-placeholder="passwordPlaceholder" placeholder="Enter PIN or password" />
+        </div>
+        <div id="auth-error" class="alert alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" id="auth-submit-btn" data-i18n="loginBtn">Login to OM Dairy</button>
+      </form>
+
+      <div class="auth-hint">
+        <strong data-i18n="defaultLoginTitle">First-time default login:</strong>
+        <span data-i18n="usernameShort">Username</span> <code>owner</code> · <span data-i18n="pinShort">PIN</span> <code>1234</code>
+        <button type="button" id="fill-default-btn" class="link-btn" data-i18n="fillDefault">Fill default</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-icon">🥛</span>
+        <div>
+          <strong id="header-dairy-name">OM Dairy</strong>
+          <small id="header-user-info">Logged in</small>
+        </div>
+      </div>
+
+      <nav class="topbar-nav" aria-label="Primary Navigation">
+        <button type="button" class="nav-btn active" data-tab="brands" data-i18n="navBrands">Brands &amp; Amounts</button>
+        <button type="button" class="nav-btn" data-tab="monthly" data-i18n="navMonthly">Monthly Records</button>
+        <button type="button" class="nav-btn" data-tab="history" data-i18n="navHistory">History Log</button>
+        <button type="button" class="nav-btn" data-tab="settings" data-i18n="navSettings">Settings</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-set-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="mr">मराठी</button>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="logout-btn" data-i18n="logoutBtn">Logout</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- KPI STRIP -->
+      <section class="kpi-grid kpi-grid-2" id="kpi-strip">
+        <div class="kpi-card kpi-brands-card">
+          <span class="kpi-label" data-i18n="kpiBrands">Registered Brands</span>
+          <strong class="kpi-value" id="kpi-brands">0</strong>
+          <small class="kpi-sub" data-i18n="kpiBrandsSub">Saved permanently in DB</small>
+        </div>
+        <div class="kpi-card kpi-in">
+          <span class="kpi-label" data-i18n="kpiTotalAdded">Total Added (₹)</span>
+          <strong class="kpi-value" id="kpi-in">₹0</strong>
+          <small class="kpi-sub" data-i18n="kpiTotalAddedSub">All brand bills &amp; entries</small>
+        </div>
+      </section>
+
+      <!-- TAB 1: BRANDS & AMOUNTS -->
+      <section id="tab-brands" class="tab-panel active">
+        <div class="action-hero">
+          <div class="action-hero-text">
+            <h2 data-i18n="heroTitle">Add Your Brand &amp; Net Amount</h2>
+            <p data-i18n="heroSubtitle">Register a new brand or add a new bill's net amount to an existing brand by typing.</p>
+          </div>
+          <div class="action-hero-buttons">
+            <button type="button" class="btn btn-hero" id="open-add-typing-btn" data-i18n="addBrandAmountBtn">⌨️ Add Brand / Amount</button>
+          </div>
+        </div>
+
+        <div id="brands-list-view">
+          <div class="section-bar">
+            <h3>
+              <span data-i18n="registeredBrandsHeading">Your Registered Brands</span>
+              <small class="muted" data-i18n="registeredBrandsHint">(Click any brand to open &amp; add net amount)</small>
+            </h3>
+            <div class="search-wrap">
+              <input type="search" id="brand-search" data-i18n-placeholder="searchBrandPlaceholder" placeholder="Search brand (e.g. Amul, Chitale, Dinshaw)..." />
+            </div>
+          </div>
+
+          <div id="brands-list" class="brands-grid"></div>
+        </div>
+
+        <!-- INSIDE BRAND DETAIL VIEW -->
+        <div id="brand-detail-view" class="hidden">
+          <div class="detail-topbar card">
+            <div class="detail-title-row">
+              <button type="button" class="btn btn-outline btn-sm" id="back-to-brands-btn" data-i18n="backToBrands">← Back to Brands</button>
+              <div>
+                <h2 id="detail-brand-name" style="margin:0;">Brand</h2>
+                <small id="detail-brand-meta" class="muted"></small>
+              </div>
+            </div>
+            <div class="toolbar-inline">
+              <button type="button" class="btn btn-primary btn-sm" id="detail-add-typing-btn" data-i18n="addAmountShort">⌨️ + Add Amount</button>
+              <button type="button" class="btn btn-record btn-sm" id="detail-record-btn" data-i18n="brandRecordBtn">📊 Brand Record</button>
+              <button type="button" class="btn btn-outline btn-sm" id="detail-edit-brand-btn" data-i18n="editBrandBtn">Edit Brand</button>
+              <button type="button" class="btn btn-danger btn-sm" id="detail-del-brand-btn" data-i18n="deleteBtn">Delete</button>
+            </div>
+          </div>
+
+          <div class="brand-stats brand-stats-2 detail-stats">
+            <div><span data-i18n="totalAddedLabel">Total Added</span><strong id="detail-total-in">₹0</strong></div>
+            <div><span data-i18n="totalEntriesLabel">Total Entries</span><strong id="detail-entry-count">0</strong></div>
+          </div>
+
+          <div class="section-bar" style="margin-top:16px;">
+            <h3 data-i18n="addedEntriesHeading">Added Entries (Date-Wise Cards)</h3>
+            <div class="toolbar-inline">
+              <select id="detail-month-filter">
+                <option value="" data-i18n="allMonths">All Months</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="brand-entries-list" class="entries-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MONTHLY RECORDS -->
+      <section id="tab-monthly" class="tab-panel hidden">
+        <div class="section-bar">
+          <div>
+            <h2 data-i18n="monthlyTitle">Monthly Dairy Records</h2>
+            <p class="muted" data-i18n="monthlySubtitle">Track net amount added for each brand every month.</p>
+          </div>
+          <div class="toolbar-inline">
+            <label for="monthly-select" class="sr-only">Select Month</label>
+            <select id="monthly-select"></select>
+            <button type="button" class="btn btn-outline btn-sm" id="export-csv-btn" data-i18n="exportCsv">⬇ Export CSV</button>
+            <button type="button" class="btn btn-outline btn-sm" id="print-report-btn" data-i18n="printBtn">🖨 Print</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3><span data-i18n="brandSummaryPrefix">Brand Summary —</span> <span id="monthly-label-brand"></span></h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colBrand">Brand</th>
+                  <th data-i18n="colPrevMonths">Previous Months (₹)</th>
+                  <th data-i18n="colAddedMonth">Added In Month (₹)</th>
+                  <th data-i18n="colTotalTillMonth">Total Till Month (₹)</th>
+                  <th data-i18n="colEntries">Entries</th>
+                </tr>
+              </thead>
+              <tbody id="monthly-brand-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 data-i18n="allMonthsHistory">All Months History</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colMonth">Month</th>
+                  <th data-i18n="colTotalAdded">Total Added (₹)</th>
+                  <th data-i18n="colBrandsUpdated">Brands Updated</th>
+                  <th data-i18n="colTotalEntries">Total Entries</th>
+                  <th data-i18n="colAction">Action</th>
+                </tr>
+              </thead>
+              <tbody id="monthly-timeline-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: TRANSACTION HISTORY LOG -->
+      <section id="tab-history" class="tab-panel hidden">
+        <div class="section-bar">
+          <div>
+            <h2 data-i18n="historyTitle">Date-Wise Added Log</h2>
+            <p class="muted" data-i18n="historySubtitle">Every brand bill net amount is permanently saved with its date. Edit or delete any entry.</p>
+          </div>
+        </div>
+
+        <div class="filter-bar filter-bar-3 card">
+          <select id="history-brand-filter">
+            <option value="" data-i18n="allBrands">All Brands</option>
+          </select>
+          <select id="history-month-filter">
+            <option value="" data-i18n="allMonths">All Months</option>
+          </select>
+          <input type="search" id="history-search-filter" data-i18n-placeholder="searchNotesPlaceholder" placeholder="Search brand or notes..." />
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colDate">Date</th>
+                  <th data-i18n="colBrand">Brand</th>
+                  <th data-i18n="colNetAmount">Net Amount (₹)</th>
+                  <th data-i18n="colNotes">Notes</th>
+                  <th data-i18n="colActions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS -->
+      <section id="tab-settings" class="tab-panel hidden">
+        <div class="settings-grid">
+          <div class="card">
+            <h3 data-i18n="dairySettingsTitle">Dairy Settings</h3>
+            <form id="settings-form">
+              <div class="field">
+                <label for="setting-dairy-name" data-i18n="dairyNameLabel">Dairy Name</label>
+                <input id="setting-dairy-name" type="text" required />
+              </div>
+              <button type="submit" class="btn btn-primary" data-i18n="saveSettingsBtn">Save Settings</button>
+              <div id="settings-msg" class="alert alert-success hidden"></div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="changePasswordTitle">Change Login PIN / Password</h3>
+            <form id="password-form">
+              <div class="field">
+                <label for="cur-pass" data-i18n="currentPinLabel">Current PIN / Password</label>
+                <input id="cur-pass" type="password" required />
+              </div>
+              <div class="field">
+                <label for="new-pass" data-i18n="newPinLabel">New PIN / Password (min 4 chars)</label>
+                <input id="new-pass" type="password" minlength="4" required />
+              </div>
+              <button type="submit" class="btn btn-primary" data-i18n="updatePasswordBtn">Update Password</button>
+              <div id="password-msg" class="alert hidden"></div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: ADD BRAND & NET AMOUNT (TYPING) -->
+  <div id="add-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+    <div class="modal-backdrop" data-close-modal="add-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="add-modal-title" data-i18n="addModalTitle">Add Brand &amp; Net Amount</h3>
+        <button type="button" class="icon-close" data-close-modal="add-modal">&times;</button>
+      </div>
+
+      <form id="add-stock-form">
+        <div class="field">
+          <label for="add-brand-name" data-i18n="brandNameRequired">Brand Name *</label>
+          <input id="add-brand-name" type="text" list="brand-suggestions-list" required placeholder="e.g. Amul, Mother Dairy, Chitale, Dinshaw" />
+          <datalist id="brand-suggestions-list"></datalist>
+          <div id="brand-match-indicator" class="match-pill hidden"></div>
+        </div>
+
+        <div id="quick-brand-chips" class="chip-row"></div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="add-net-amount" data-i18n="netAmountRequired">Net Amount (₹) *</label>
+            <input id="add-net-amount" type="number" step="any" min="0.01" required placeholder="e.g. 2450" />
+          </div>
+          <div class="field">
+            <label for="add-tx-date" data-i18n="dateRequired">Date *</label>
+            <input id="add-tx-date" type="date" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="add-notes" data-i18n="notesOptional">Notes (Optional)</label>
+          <input id="add-notes" type="text" data-i18n-placeholder="notesPlaceholder" placeholder="e.g. Morning delivery / Bill #104" />
+        </div>
+
+        <div id="add-form-error" class="alert alert-error hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="add-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="save-stock-btn" data-i18n="saveToDbBtn">Save to Database</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PERSONAL BRAND RECORD -->
+  <div id="brand-record-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
+    <div class="modal-backdrop" data-close-modal="brand-record-modal"></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="record-modal-title">Personal Brand Record</h3>
+          <small id="record-modal-subtitle" class="muted"></small>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="brand-record-modal">&times;</button>
+      </div>
+
+      <div class="record-kpi-strip">
+        <div class="record-kpi">
+          <span data-i18n="totalAddedLabel">Total Added</span>
+          <strong id="rec-total-added">₹0</strong>
+        </div>
+        <div class="record-kpi">
+          <span data-i18n="totalEntriesLabel">Total Entries</span>
+          <strong id="rec-total-entries">0</strong>
+        </div>
+        <div class="record-kpi">
+          <span data-i18n="firstEntryLabel">First Entry</span>
+          <strong id="rec-first-date">—</strong>
+        </div>
+        <div class="record-kpi">
+          <span data-i18n="lastUpdatedLabel">Last Updated</span>
+          <strong id="rec-last-date">—</strong>
+        </div>
+      </div>
+
+      <div class="record-actions-bar">
+        <button type="button" class="btn btn-primary btn-sm" id="rec-add-amount-btn" data-i18n="addAmountShort">⌨️ + Add Amount</button>
+        <div class="toolbar-inline">
+          <button type="button" class="btn btn-outline btn-sm" id="rec-export-csv-btn" data-i18n="exportCsv">⬇ Export CSV</button>
+          <button type="button" class="btn btn-outline btn-sm" id="rec-print-btn" data-i18n="printBtn">🖨 Print</button>
+        </div>
+      </div>
+
+      <div class="record-section">
+        <h4 data-i18n="brandMonthlyBreakdown">Month-by-Month Record</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="colMonth">Month</th>
+                <th data-i18n="colAddedMonth">Added In Month (₹)</th>
+                <th data-i18n="colEntries">Entries</th>
+              </tr>
+            </thead>
+            <tbody id="rec-monthly-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="record-section">
+        <h4 data-i18n="brandDateHistory">Complete Date-Wise Entries</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="colDate">Date</th>
+                <th data-i18n="colNetAmount">Net Amount (₹)</th>
+                <th data-i18n="colNotes">Notes</th>
+              </tr>
+            </thead>
+            <tbody id="rec-entries-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT BRAND / ENTRY -->
+  <div id="edit-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="edit-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="edit-modal-title">Edit Entry</h3>
+        <button type="button" class="icon-close" data-close-modal="edit-modal">&times;</button>
+      </div>
+      <form id="edit-form">
+        <div id="edit-fields"></div>
+        <div id="edit-error" class="alert alert-error hidden"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="edit-modal" data-i18n="cancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="updateBtn">Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

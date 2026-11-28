@@ -1,0 +1,187 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createApp } = require('../server');
+
+function createTestServer() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'om-dairy-test-'));
+  const { app, db } = createApp({
+    dataDir: tmpDir,
+    dbPath: path.join(tmpDir, 'test.db'),
+  });
+
+  const server = app.listen(0);
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  async function request(urlPath, opts = {}, cookie = '') {
+    const res = await fetch(`${baseUrl}${urlPath}`, {
+      ...opts,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(opts.headers || {}),
+      },
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    return { res, json, text };
+  }
+
+  function cleanup() {
+    server.close();
+    db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  return { request, cleanup };
+}
+
+test('OM Dairy workflow: login, permanent brand + net amount by typing, multi-date merge, edit/delete, monthly records', async () => {
+  const { request, cleanup } = createTestServer();
+  try {
+    // 1. Unauthenticated request is rejected
+    const unauth = await request('/api/brands');
+    assert.equal(unauth.res.status, 401);
+
+    // 2. Default owner login
+    const login = await request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'owner', password: '1234' }),
+    });
+    assert.equal(login.res.status, 200);
+    const setCookie = login.res.headers.get('set-cookie');
+    assert.ok(setCookie && setCookie.includes('om_dairy_session='));
+    const cookie = setCookie.split(';')[0];
+
+    // 3. First login: add Amul brand by typing with netAmount 2500 on 2026-11-01
+    const add1 = await request(
+      '/api/brands/stock',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          brandName: 'Amul',
+          netAmount: 2500,
+          txDate: '2026-11-01',
+        }),
+      },
+      cookie
+    );
+    assert.equal(add1.res.status, 201);
+    assert.equal(add1.json.brandCreated, true);
+    assert.equal(add1.json.brand.name, 'Amul');
+
+    // 4. 2 days later (2026-11-03): add "  amul " again -> must merge into existing Amul brand!
+    const add2 = await request(
+      '/api/brands/stock',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          brandName: '  amul ',
+          netAmount: 1500,
+          txDate: '2026-11-03',
+        }),
+      },
+      cookie
+    );
+    assert.equal(add2.res.status, 201);
+    assert.equal(add2.json.brandCreated, false);
+    assert.equal(add2.json.brand.id, add1.json.brand.id);
+
+    // 5. Verify sale/sold tracking and photo extraction endpoint are disabled/removed
+    const saleAttempt = await request(
+      '/api/brands/stock',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          brandId: add1.json.brand.id,
+          type: 'OUT',
+          netAmount: 500,
+          txDate: '2026-11-15',
+        }),
+      },
+      cookie
+    );
+    assert.equal(saleAttempt.res.status, 400);
+
+    // 6. Next month (2026-12-03): add Amul again
+    const decAdd = await request(
+      '/api/brands/stock',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          brandName: 'AMUL',
+          netAmount: 3000,
+          txDate: '2026-12-03',
+        }),
+      },
+      cookie
+    );
+    assert.equal(decAdd.res.status, 201);
+    assert.equal(decAdd.json.brandCreated, false);
+
+    // 7. Verify Monthly Reports for 2026-11 and 2026-12
+    const novReport = await request('/api/reports/monthly?month=2026-11', {}, cookie);
+    const novAmul = novReport.json.brandSummary.find((b) => b.brand_name === 'Amul');
+    assert.equal(novAmul.previous_total, 0);
+    assert.equal(novAmul.added_in_month, 4000);
+    assert.equal(novAmul.cumulative_total, 4000);
+    assert.equal(novAmul.entries_in_month, 2);
+
+    const decReport = await request('/api/reports/monthly?month=2026-12', {}, cookie);
+    const decAmul = decReport.json.brandSummary.find((b) => b.brand_name === 'Amul');
+    assert.equal(decAmul.previous_total, 4000);
+    assert.equal(decAmul.added_in_month, 3000);
+    assert.equal(decAmul.cumulative_total, 7000);
+
+    // 7b. Personal Brand Record & CSV export for Amul
+    const brandRec = await request(`/api/brands/${add1.json.brand.id}/record`, {}, cookie);
+    assert.equal(brandRec.res.status, 200);
+    assert.equal(brandRec.json.brand.total_added, 7000);
+    assert.equal(brandRec.json.monthlySummary.length, 2);
+    assert.equal(brandRec.json.entries.length, 3);
+
+    const brandCsv = await request(`/api/brands/${add1.json.brand.id}/record/csv`, {}, cookie);
+    assert.equal(brandCsv.res.status, 200);
+    assert.ok(brandCsv.text.includes('Amul'));
+
+    // 8. CSV Export
+    const csvRes = await request('/api/reports/monthly/csv?month=2026-12', {}, cookie);
+    assert.equal(csvRes.res.status, 200);
+    assert.ok(csvRes.text.includes('Amul'));
+
+    // 9. Update an entry netAmount & verify brand total updates
+    const txId = add2.json.transaction.id;
+    const updTx = await request(
+      `/api/transactions/${txId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ netAmount: 2000 }),
+      },
+      cookie
+    );
+    assert.equal(updTx.res.status, 200);
+
+    const afterUpd = await request('/api/brands', {}, cookie);
+    assert.equal(afterUpd.json.brands[0].total_added, 7500);
+
+    // 10. Delete transaction and delete brand
+    const delTx = await request(`/api/transactions/${txId}`, { method: 'DELETE' }, cookie);
+    assert.equal(delTx.res.status, 200);
+
+    const delBrand = await request(`/api/brands/${add1.json.brand.id}`, { method: 'DELETE' }, cookie);
+    assert.equal(delBrand.res.status, 200);
+
+    const finalBrands = await request('/api/brands', {}, cookie);
+    assert.equal(finalBrands.json.brands.length, 0);
+  } finally {
+    cleanup();
+  }
+});
