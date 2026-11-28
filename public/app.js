@@ -120,6 +120,8 @@
       notesLabel: 'Notes',
       netAmountLabel: 'Net Amount (₹)',
       dateLabel: 'Date',
+      darkModeBtn: '🌙 Dark',
+      lightModeBtn: '☀️ Light',
     },
     mr: {
       authSubtitle: 'ब्रँड खातेवही आणि मासिक नोंदी',
@@ -241,6 +243,8 @@
       notesLabel: 'टिप्पण्या',
       netAmountLabel: 'निव्वळ रक्कम (₹)',
       dateLabel: 'तारीख',
+      darkModeBtn: '🌙 रात्र मोड',
+      lightModeBtn: '☀️ दिवस मोड',
     },
   };
 
@@ -250,6 +254,8 @@
     user: null,
     dairyName: 'OM Dairy',
     lang: localStorage.getItem('om_dairy_lang') === 'mr' ? 'mr' : 'en',
+    darkMode: localStorage.getItem('om_dairy_dark') === '1',
+    staticMode: false,
     brands: [],
     suggestedBrands: [],
     transactions: [],
@@ -295,6 +301,13 @@
     return localizeDigits(dateStr);
   }
 
+  function applyDarkMode() {
+    document.body.classList.toggle('dark-mode', state.darkMode);
+    document.querySelectorAll('[data-toggle-dark]').forEach((btn) => {
+      btn.textContent = t(state.darkMode ? 'lightModeBtn' : 'darkModeBtn');
+    });
+  }
+
   function applyTranslations() {
     document.documentElement.lang = state.lang === 'mr' ? 'mr' : 'en';
     document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -308,6 +321,7 @@
     });
     const isReg = state.authMode === 'register';
     $('auth-submit-btn').textContent = t(isReg ? 'registerBtn' : 'loginBtn');
+    applyDarkMode();
 
     if (state.user) {
       renderKPIs();
@@ -332,6 +346,13 @@
     const langBtn = e.target.closest('[data-set-lang]');
     if (langBtn) {
       setLanguage(langBtn.dataset.setLang);
+      return;
+    }
+    const darkBtn = e.target.closest('[data-toggle-dark]');
+    if (darkBtn) {
+      state.darkMode = !state.darkMode;
+      localStorage.setItem('om_dairy_dark', state.darkMode ? '1' : '0');
+      applyDarkMode();
     }
   });
 
@@ -359,17 +380,45 @@
     showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
   }
 
+  function downloadCsvFile(filename, csvText) {
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function api(url, opts = {}) {
-    const res = await fetch(url, {
-      credentials: 'same-origin',
-      ...opts,
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || `Request failed (${res.status})`);
+    if (state.staticMode && window.OMDairyLocalApi) {
+      return window.OMDairyLocalApi.handle(url, opts);
     }
-    return data;
+    try {
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        ...opts,
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('STATIC_HOST');
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Request failed (${res.status})`);
+      }
+      return data;
+    } catch (err) {
+      // Automatically switch to browser localStorage backend on GitHub Pages / static hosts
+      if (window.OMDairyLocalApi && (err.message === 'STATIC_HOST' || err.name === 'TypeError')) {
+        state.staticMode = true;
+        return window.OMDairyLocalApi.handle(url, opts);
+      }
+      throw err;
+    }
   }
 
   // ---- AUTH ----
@@ -632,9 +681,13 @@
   });
 
   $('rec-export-csv-btn').addEventListener('click', () => {
-    if (state.recordBrandId) {
-      window.location.href = `/api/brands/${state.recordBrandId}/record/csv`;
+    if (!state.recordBrandId) return;
+    if (state.staticMode && window.OMDairyLocalApi) {
+      const exported = window.OMDairyLocalApi.exportBrandRecordCsv(state.recordBrandId);
+      if (exported) downloadCsvFile(exported.filename, exported.csv);
+      return;
     }
+    window.location.href = `/api/brands/${state.recordBrandId}/record/csv`;
   });
 
   $('rec-print-btn').addEventListener('click', () => window.print());
@@ -943,6 +996,11 @@
   });
   $('export-csv-btn').addEventListener('click', () => {
     const m = $('monthly-select').value || todayISO().slice(0, 7);
+    if (state.staticMode && window.OMDairyLocalApi) {
+      const exported = window.OMDairyLocalApi.exportMonthlyCsv(m);
+      downloadCsvFile(exported.filename, exported.csv);
+      return;
+    }
     window.location.href = `/api/reports/monthly/csv?month=${encodeURIComponent(m)}`;
   });
   $('print-report-btn').addEventListener('click', () => window.print());

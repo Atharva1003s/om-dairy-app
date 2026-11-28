@@ -108,7 +108,81 @@ body {
   box-shadow: var(--shadow);
   text-align: center;
 }
-.auth-top-controls { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.auth-top-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.dark-toggle-btn { white-space: nowrap; }
+
+/* Dark / Night Mode */
+body.dark-mode {
+  --bg: #0b1420;
+  --surface: #132234;
+  --surface-alt: #182b42;
+  --border: #263d57;
+  --text: #e8f0f8;
+  --muted: #98aec6;
+  --primary: #14b8a6;
+  --primary-hover: #0d9488;
+  --primary-soft: rgba(20, 184, 166, 0.16);
+  --hero-grad: linear-gradient(135deg, #0b1e33 0%, #0f3954 55%, #0f6b64 100%);
+  --record: #60a5fa;
+  --record-hover: #3b82f6;
+  --record-soft: rgba(59, 130, 246, 0.16);
+  --danger: #f87171;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --success: #2dd4bf;
+  --success-bg: rgba(20, 184, 166, 0.16);
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  background:
+    radial-gradient(circle at 12% 8%, rgba(20, 184, 166, 0.10), transparent 40%),
+    radial-gradient(circle at 88% 12%, rgba(59, 130, 246, 0.10), transparent 42%),
+    linear-gradient(180deg, #0b1420 0%, #0f1c2d 100%);
+}
+body.dark-mode .topbar {
+  background: rgba(19, 34, 52, 0.92);
+}
+body.dark-mode .topbar-brand strong,
+body.dark-mode .auth-card h1,
+body.dark-mode .section-bar h2,
+body.dark-mode .section-bar h3,
+body.dark-mode .brand-title,
+body.dark-mode .brand-stats strong,
+body.dark-mode .card h3,
+body.dark-mode .modal-header h3,
+body.dark-mode .record-section h4,
+body.dark-mode .kpi-brands-card .kpi-value {
+  color: #f1f5f9;
+}
+body.dark-mode .field input,
+body.dark-mode .field select,
+body.dark-mode .field textarea,
+body.dark-mode .search-wrap input,
+body.dark-mode .toolbar-inline select,
+body.dark-mode .filter-bar select,
+body.dark-mode .filter-bar input {
+  background: #0e1a29;
+  color: var(--text);
+  border-color: var(--border);
+}
+body.dark-mode .btn-danger {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+body.dark-mode .btn-danger:hover {
+  background: rgba(239, 68, 68, 0.24);
+}
+body.dark-mode .btn-record {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+body.dark-mode .lang-btn.active {
+  background: var(--primary);
+  color: #07131a;
+}
+body.dark-mode .btn-hero {
+  background: #f1f5f9;
+  color: #0b1e33;
+}
+body.dark-mode .toast {
+  background: #1e334d;
+  border: 1px solid #325073;
+}
 .auth-logo { font-size: 2.7rem; }
 .auth-card h1 { margin: 6px 0 4px; font-size: 1.75rem; color: #0f2942; }
 .auth-subtitle { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; }

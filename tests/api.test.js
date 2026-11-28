@@ -185,3 +185,41 @@ test('OM Dairy workflow: login, permanent brand + net amount by typing, multi-da
     cleanup();
   }
 });
+
+test('GitHub Pages static localStorage adapter supports full workflow', async () => {
+  const { createLocalApi } = require('../public/local-api');
+  const map = new Map();
+  const mockStorage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+  };
+  const localApi = createLocalApi(mockStorage);
+
+  const meBefore = await localApi.handle('/api/auth/me');
+  assert.equal(meBefore.authenticated, false);
+
+  await localApi.handle('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'owner', password: '1234' }),
+  });
+
+  const add1 = await localApi.handle('/api/brands/stock', {
+    method: 'POST',
+    body: JSON.stringify({ brandName: 'Chitale', netAmount: 1500, txDate: '2026-11-28' }),
+  });
+  assert.equal(add1.brandCreated, true);
+
+  const add2 = await localApi.handle('/api/brands/stock', {
+    method: 'POST',
+    body: JSON.stringify({ brandName: ' chitale ', netAmount: 500, txDate: '2026-11-30' }),
+  });
+  assert.equal(add2.brandCreated, false);
+  assert.equal(add2.brand.id, add1.brand.id);
+
+  const rec = await localApi.handle(`/api/brands/${add1.brand.id}/record`);
+  assert.equal(rec.brand.total_added, 2000);
+  assert.equal(rec.entries.length, 2);
+
+  const csv = localApi.exportBrandRecordCsv(add1.brand.id);
+  assert.ok(csv && csv.csv.includes('Chitale'));
+});
