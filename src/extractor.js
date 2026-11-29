@@ -1,47 +1,7 @@
 const fs = require('node:fs');
 const Tesseract = require('tesseract.js');
 const { normalizeName, toValidDate } = require('./db');
-
-const KNOWN_DAIRY_BRANDS = [
-  'Amul',
-  'Mother Dairy',
-  'Chitale',
-  'Dinshaw',
-  "Dinshaw's",
-  'Gowardhan',
-  'Nandini',
-  'Prabhat',
-  'Katraj',
-  'Verka',
-  'Milky Mist',
-  'Hatsun',
-  'Arokya',
-  'Britannia',
-  'Nestle',
-  'Parag',
-  'Govind',
-  'Sonai',
-  'Dynamix',
-  'Heritage',
-  'Dodla',
-  'Jersey',
-  'Sudha',
-  'Saras',
-  'Vita',
-  'Ananda',
-  'Vadilal',
-  'Havmor',
-  "Kwality Wall's",
-  'Cream Bell',
-  'Mahanand',
-  'Aarey',
-  'Gokul',
-  'Warana',
-  'Keventers',
-  'Epigamia',
-  'Danone',
-  'Yakult',
-];
+const { KNOWN_DAIRY_BRANDS } = require('./known-brands');
 
 /**
  * Find the best matching brand name from registered DB brands first, then known dairy brands.

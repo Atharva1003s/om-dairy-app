@@ -207,11 +207,12 @@
       // Auth
       if (pathname === '/api/auth/me' && method === 'GET') {
         const user = db.users.find((u) => u.id === db.sessionUserId);
-        if (!user) return { authenticated: false, dairyName: db.dairyName };
+        if (!user) return { authenticated: false, dairyName: db.dairyName, storageMode: 'browser-local' };
         return {
           authenticated: true,
           user: { id: user.id, username: user.username, displayName: user.displayName, role: user.role },
           dairyName: db.dairyName,
+          storageMode: 'browser-local',
         };
       }
 
@@ -437,8 +438,117 @@
         return buildMonthlyReport(db, parsedUrl.searchParams.get('month'));
       }
 
+      if (pathname === '/api/backup/export' && method === 'GET') {
+        const brandMap = new Map(db.brands.map((b) => [b.id, b.name]));
+        return {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          dairyName: db.dairyName || 'OM Dairy',
+          brands: db.brands,
+          transactions: db.transactions
+            .filter((tx) => tx.type === 'IN')
+            .map((tx) => ({ ...tx, brand_name: brandMap.get(tx.brand_id) || '' })),
+        };
+      }
+
+      if (pathname === '/api/backup/import' && method === 'POST') {
+        const rawBrands = Array.isArray(body.brands) ? body.brands : [];
+        const rawTx = Array.isArray(body.transactions) ? body.transactions : [];
+        if (rawBrands.length === 0 && rawTx.length === 0) {
+          throw new Error('Backup file contains no brands or entries');
+        }
+        const sourceBrandNameById = new Map();
+        for (const b of rawBrands) {
+          if (b && b.id !== undefined && b.name) {
+            sourceBrandNameById.set(Number(b.id), String(b.name).trim());
+          }
+        }
+        if (body.dairyName && String(body.dairyName).trim()) {
+          db.dairyName = String(body.dairyName).trim();
+        }
+        let brandsAdded = 0;
+        let entriesAdded = 0;
+        const brandByNorm = new Map(db.brands.map((b) => [b.normalized_name, b]));
+
+        for (const b of rawBrands) {
+          const cleanName = String(b?.name || '').trim().replace(/\s+/g, ' ');
+          if (!cleanName) continue;
+          const norm = normalizeName(cleanName);
+          if (!brandByNorm.has(norm)) {
+            const now = new Date().toISOString();
+            const newBrand = {
+              id: db.nextId++,
+              name: cleanName,
+              normalized_name: norm,
+              notes: String(b.notes || '').trim(),
+              created_at: b.created_at || now,
+              updated_at: b.updated_at || now,
+            };
+            db.brands.push(newBrand);
+            brandByNorm.set(norm, newBrand);
+            brandsAdded += 1;
+          }
+        }
+
+        for (const tx of rawTx) {
+          const qty = Number(tx?.quantity ?? tx?.netAmount ?? tx?.amount);
+          if (!Number.isFinite(qty) || qty <= 0) continue;
+          const bName = String(tx.brand_name || sourceBrandNameById.get(Number(tx.brand_id)) || '')
+            .trim()
+            .replace(/\s+/g, ' ');
+          if (!bName) continue;
+          const norm = normalizeName(bName);
+          let brand = brandByNorm.get(norm);
+          if (!brand) {
+            const now = new Date().toISOString();
+            brand = {
+              id: db.nextId++,
+              name: bName,
+              normalized_name: norm,
+              notes: '',
+              created_at: now,
+              updated_at: now,
+            };
+            db.brands.push(brand);
+            brandByNorm.set(norm, brand);
+            brandsAdded += 1;
+          }
+          const validDate = toValidDate(tx.tx_date || tx.txDate);
+          const notes = String(tx.notes || '').trim();
+          const createdAt = tx.created_at || new Date().toISOString();
+          const updatedAt = tx.updated_at || createdAt;
+          const isDuplicate = db.transactions.some(
+            (e) =>
+              e.brand_id === brand.id &&
+              Number(e.quantity) === qty &&
+              e.tx_date === validDate &&
+              String(e.notes || '') === notes &&
+              (!tx.created_at || e.created_at === tx.created_at)
+          );
+          if (isDuplicate) continue;
+
+          db.transactions.push({
+            id: db.nextId++,
+            brand_id: brand.id,
+            type: 'IN',
+            quantity: qty,
+            entry_method: 'typing',
+            tx_date: validDate,
+            month_key: validDate.slice(0, 7),
+            notes,
+            created_by: user.id,
+            created_at: createdAt,
+            updated_at: updatedAt,
+          });
+          entriesAdded += 1;
+        }
+
+        saveStore(storage, db);
+        return { ok: true, brandsAdded, entriesAdded };
+      }
+
       if (pathname === '/api/settings' && method === 'GET') {
-        return { dairyName: db.dairyName };
+        return { dairyName: db.dairyName, storageMode: 'browser-local' };
       }
 
       if (pathname === '/api/settings' && method === 'PUT') {

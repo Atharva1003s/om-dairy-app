@@ -124,6 +124,20 @@
       lightModeBtn: '☀️ Light',
       installAppBtn: '📲 Install App',
       appInstalledToast: 'OM Dairy installed on your device!',
+      backupSyncTitle: 'Backup, Restore & Storage',
+      backupSyncHint: 'Download a JSON backup to transfer or merge your brands & entries between PC, Mobile, and Vercel.',
+      exportBackupBtn: '⬇ Download Backup (JSON)',
+      importBackupBtn: '⬆ Restore / Merge Backup',
+      storageSqliteSub: 'Saved in Server SQLite DB',
+      storageCloudSub: 'Saved in Cloud DB (Synced)',
+      storageLocalSub: 'Saved in THIS browser only',
+      storageSqliteStatus: 'Storage Active: Server SQLite Database (data/om-dairy.db).',
+      storageCloudStatus: 'Storage Active: Cloud Database (Upstash Redis — synced across devices).',
+      storageLocalStatus: 'Storage Active: Browser Local Storage (saved on this browser/device only).',
+      bannerOfflineLocalhost: '⚠️ Local server (server.js) is offline — showing browser-only storage, NOT your PC database (data/om-dairy.db). Run start-om-dairy.bat and refresh to load your saved DB brands.',
+      bannerVercelNoDb: 'ℹ️ Running in Browser-Only Storage on this device. To sync brands across Mobile & PC on Vercel, connect Upstash Redis in Vercel Storage (or use Backup Export/Import in Settings).',
+      backupDownloadedToast: 'Backup JSON downloaded!',
+      backupImportedToast: 'Restored {brands} brand(s) and {entries} entry(s)!',
     },
     mr: {
       authSubtitle: 'ब्रँड खातेवही आणि मासिक नोंदी',
@@ -249,6 +263,20 @@
       lightModeBtn: '☀️ दिवस मोड',
       installAppBtn: '📲 अ‍ॅप इन्स्टॉल करा',
       appInstalledToast: 'ओम डेअरी अ‍ॅप तुमच्या फोनवर इन्स्टॉल झाले!',
+      backupSyncTitle: 'बॅकअप, रिस्टोअर आणि स्टोरेज',
+      backupSyncHint: 'पीसी, मोबाईल आणि Vercel दरम्यान ब्रँड आणि नोंदी ट्रान्सफर करण्यासाठी JSON बॅकअप डाउनलोड किंवा अपलोड करा.',
+      exportBackupBtn: '⬇ बॅकअप डाउनलोड करा (JSON)',
+      importBackupBtn: '⬆ बॅकअप रिस्टोअर करा',
+      storageSqliteSub: 'सर्व्हर SQLite डेटाबेसमध्ये जतन',
+      storageCloudSub: 'क्लाउड डेटाबेसमध्ये जतन (सिंक)',
+      storageLocalSub: 'फक्त या ब्राउझरमध्ये जतन',
+      storageSqliteStatus: 'सक्रिय स्टोरेज: सर्व्हर SQLite डेटाबेस (data/om-dairy.db).',
+      storageCloudStatus: 'सक्रिय स्टोरेज: क्लाउड डेटाबेस (सर्व डिव्हाइसवर सिंक).',
+      storageLocalStatus: 'सक्रिय स्टोरेज: ब्राउझर लोकल स्टोरेज (फक्त या डिव्हाइस/ब्राउझरपुरते मर्यादित).',
+      bannerOfflineLocalhost: '⚠️ लोकल सर्व्हर (server.js) बंद आहे — तुम्ही फक्त ब्राउझर स्टोरेज पाहत आहात. तुमचा पीसी डेटाबेस पाहण्यासाठी start-om-dairy.bat सुरू करून रिफ्रेश करा.',
+      bannerVercelNoDb: 'ℹ️ हे अ‍ॅप सध्या फक्त या ब्राउझरमध्ये डेटा जतन करत आहे. मोबाईल आणि पीसीवर डेटा सिंक करण्यासाठी Vercel मध्ये Upstash Redis जोडा (किंवा सेटिंग्जमधून बॅकअप वापरा).',
+      backupDownloadedToast: 'बॅकअप JSON फाइल डाउनलोड झाली!',
+      backupImportedToast: '{brands} ब्रँड आणि {entries} नोंदी यशस्वीरित्या जोडल्या!',
     },
   };
 
@@ -260,6 +288,10 @@
     lang: localStorage.getItem('om_dairy_lang') === 'mr' ? 'mr' : 'en',
     darkMode: localStorage.getItem('om_dairy_dark') === '1',
     staticMode: false,
+    backendConfirmed: false,
+    storageMode: 'unknown',
+    cloudDbMissing: false,
+    offlineLocalhost: false,
     brands: [],
     suggestedBrands: [],
     transactions: [],
@@ -328,6 +360,7 @@
     applyDarkMode();
 
     if (state.user) {
+      renderStorageStatus();
       renderKPIs();
       renderBrands();
       renderTransactions();
@@ -396,6 +429,43 @@
     URL.revokeObjectURL(url);
   }
 
+  function isLocalHostEnv() {
+    const h = window.location.hostname;
+    return h === 'localhost' || h === '127.0.0.1';
+  }
+
+  function renderStorageStatus() {
+    const subEl = $('kpi-brands-sub');
+    const bannerEl = $('storage-banner');
+    const settingsStatusEl = $('settings-storage-status');
+
+    if (state.storageMode === 'sqlite') {
+      subEl.textContent = t('storageSqliteSub');
+      if (settingsStatusEl) settingsStatusEl.textContent = t('storageSqliteStatus');
+      bannerEl.classList.add('hidden');
+      return;
+    }
+
+    if (state.storageMode === 'cloud-kv') {
+      subEl.textContent = t('storageCloudSub');
+      if (settingsStatusEl) settingsStatusEl.textContent = t('storageCloudStatus');
+      bannerEl.classList.add('hidden');
+      return;
+    }
+
+    subEl.textContent = t('storageLocalSub');
+    if (settingsStatusEl) settingsStatusEl.textContent = t('storageLocalStatus');
+    if (state.offlineLocalhost) {
+      bannerEl.textContent = t('bannerOfflineLocalhost');
+      bannerEl.classList.remove('hidden');
+    } else if (state.cloudDbMissing) {
+      bannerEl.textContent = t('bannerVercelNoDb');
+      bannerEl.classList.remove('hidden');
+    } else {
+      bannerEl.classList.add('hidden');
+    }
+  }
+
   async function api(url, opts = {}) {
     if (state.staticMode && window.OMDairyLocalApi) {
       return window.OMDairyLocalApi.handle(url, opts);
@@ -411,15 +481,32 @@
         throw new Error('STATIC_HOST');
       }
       const data = await res.json();
+      if (res.status === 503 && data.cloudDbMissing && window.OMDairyLocalApi) {
+        state.staticMode = true;
+        state.cloudDbMissing = true;
+        state.storageMode = 'browser-local';
+        return window.OMDairyLocalApi.handle(url, opts);
+      }
       if (!res.ok) {
         throw new Error(data.error || `Request failed (${res.status})`);
       }
       return data;
     } catch (err) {
-      // Automatically switch to browser localStorage backend on GitHub Pages / static hosts
-      if (window.OMDairyLocalApi && (err.message === 'STATIC_HOST' || err.name === 'TypeError')) {
+      // Only fall back to browser localStorage on initial static detection, never mid-session after backend is confirmed
+      const canFallback =
+        window.OMDairyLocalApi &&
+        !state.backendConfirmed &&
+        (err.message === 'STATIC_HOST' || err.name === 'TypeError');
+      if (canFallback) {
         state.staticMode = true;
+        state.storageMode = 'browser-local';
+        if (err.name === 'TypeError' && isLocalHostEnv()) {
+          state.offlineLocalhost = true;
+        }
         return window.OMDairyLocalApi.handle(url, opts);
+      }
+      if (err.name === 'TypeError' && state.backendConfirmed) {
+        throw new Error('Server connection lost. Please verify the server is running and try again.');
       }
       throw err;
     }
@@ -427,7 +514,17 @@
 
   // ---- AUTH ----
   async function checkAuth() {
-    const data = await api('/api/auth/me');
+    let data = await api('/api/auth/me');
+    if (!state.staticMode && data.cloudDbMissing && window.OMDairyLocalApi) {
+      state.staticMode = true;
+      state.cloudDbMissing = true;
+      state.storageMode = 'browser-local';
+      data = await window.OMDairyLocalApi.handle('/api/auth/me');
+    } else if (!state.staticMode) {
+      state.backendConfirmed = true;
+      state.storageMode = data.storageMode || 'sqlite';
+    }
+
     state.dairyName = data.dairyName || 'OM Dairy';
     $('auth-dairy-title').textContent = state.dairyName;
     $('header-dairy-name').textContent = state.dairyName;
@@ -437,6 +534,7 @@
       $('header-user-info').textContent = `${data.user.displayName} (@${data.user.username})`;
       $('auth-view').classList.add('hidden');
       $('app-view').classList.remove('hidden');
+      renderStorageStatus();
       await refreshAllData();
     } else {
       state.user = null;
@@ -1154,7 +1252,62 @@
   async function loadSettings() {
     const data = await api('/api/settings');
     $('setting-dairy-name').value = data.dairyName || 'OM Dairy';
+    renderStorageStatus();
   }
+
+  $('export-backup-btn').addEventListener('click', async () => {
+    const msgEl = $('backup-msg');
+    msgEl.classList.add('hidden');
+    try {
+      const data = await api('/api/backup/export');
+      const jsonText = JSON.stringify(data, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `om-dairy-backup-${todayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(t('backupDownloadedToast'));
+    } catch (err) {
+      msgEl.classList.remove('alert-success');
+      msgEl.classList.add('alert-error');
+      msgEl.textContent = err.message;
+      msgEl.classList.remove('hidden');
+    }
+  });
+
+  $('import-backup-input').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const msgEl = $('backup-msg');
+    msgEl.classList.add('hidden');
+    msgEl.classList.remove('alert-error', 'alert-success');
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await api('/api/backup/import', {
+        method: 'POST',
+        body: JSON.stringify(parsed),
+      });
+      await refreshAllData();
+      const msg = t('backupImportedToast', {
+        brands: fmtNum(res.brandsAdded || 0),
+        entries: fmtNum(res.entriesAdded || 0),
+      });
+      msgEl.classList.add('alert-success');
+      msgEl.textContent = msg;
+      msgEl.classList.remove('hidden');
+      showToast(msg);
+    } catch (err) {
+      msgEl.classList.add('alert-error');
+      msgEl.textContent = err.message;
+      msgEl.classList.remove('hidden');
+    }
+  });
 
   $('settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();

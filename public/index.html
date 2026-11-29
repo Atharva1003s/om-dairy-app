@@ -89,12 +89,14 @@
     </header>
 
     <main class="container">
+      <div id="storage-banner" class="storage-banner hidden" role="status"></div>
+
       <!-- KPI STRIP -->
       <section class="kpi-grid kpi-grid-2" id="kpi-strip">
         <div class="kpi-card kpi-brands-card">
           <span class="kpi-label" data-i18n="kpiBrands">Registered Brands</span>
           <strong class="kpi-value" id="kpi-brands">0</strong>
-          <small class="kpi-sub" data-i18n="kpiBrandsSub">Saved permanently in DB</small>
+          <small class="kpi-sub" id="kpi-brands-sub" data-i18n="kpiBrandsSub">Saved permanently in DB</small>
         </div>
         <div class="kpi-card kpi-in">
           <span class="kpi-label" data-i18n="kpiTotalAdded">Total Added (₹)</span>
@@ -122,7 +124,7 @@
               <small class="muted" data-i18n="registeredBrandsHint">(Click any brand to open &amp; add net amount)</small>
             </h3>
             <div class="search-wrap">
-              <input type="search" id="brand-search" data-i18n-placeholder="searchBrandPlaceholder" placeholder="Search brand (e.g. Amul, Chitale, Dinshaw)..." />
+              <input type="search" id="brand-search" autocomplete="off" data-i18n-placeholder="searchBrandPlaceholder" placeholder="Search brand (e.g. Amul, Chitale, Dinshaw)..." />
             </div>
           </div>
 
@@ -233,7 +235,7 @@
           <select id="history-month-filter">
             <option value="" data-i18n="allMonths">All Months</option>
           </select>
-          <input type="search" id="history-search-filter" data-i18n-placeholder="searchNotesPlaceholder" placeholder="Search brand or notes..." />
+          <input type="search" id="history-search-filter" autocomplete="off" data-i18n-placeholder="searchNotesPlaceholder" placeholder="Search brand or notes..." />
         </div>
 
         <div class="card">
@@ -283,6 +285,18 @@
               <button type="submit" class="btn btn-primary" data-i18n="updatePasswordBtn">Update Password</button>
               <div id="password-msg" class="alert hidden"></div>
             </form>
+          </div>
+
+          <div class="card">
+            <h3 data-i18n="backupSyncTitle">Backup, Restore &amp; Storage</h3>
+            <p class="muted" id="settings-storage-status"></p>
+            <p class="muted" data-i18n="backupSyncHint" style="margin-bottom:14px;">Download a JSON backup to transfer or merge your brands &amp; entries between PC, Mobile, and Vercel.</p>
+            <div class="toolbar-inline">
+              <button type="button" class="btn btn-primary" id="export-backup-btn" data-i18n="exportBackupBtn">⬇ Download Backup (JSON)</button>
+              <label class="btn btn-outline" for="import-backup-input" data-i18n="importBackupBtn">⬆ Restore / Merge Backup</label>
+              <input type="file" id="import-backup-input" accept="application/json,.json" class="hidden" />
+            </div>
+            <div id="backup-msg" class="alert hidden"></div>
           </div>
         </div>
       </section>

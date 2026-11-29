@@ -1,7 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
 
 /**
  * Normalize brand names for consistent case-insensitive matching.
@@ -47,6 +46,7 @@ function verifyPassword(password, storedHash) {
  * Create and initialize the SQLite database instance (with seamless migration from product-based schema).
  */
 function createDatabase(dbPath) {
+  const { DatabaseSync } = require('node:sqlite');
   const dir = path.dirname(dbPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });

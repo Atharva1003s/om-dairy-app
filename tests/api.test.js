@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../server');
@@ -222,4 +223,157 @@ test('GitHub Pages static localStorage adapter supports full workflow', async ()
 
   const csv = localApi.exportBrandRecordCsv(add1.brand.id);
   assert.ok(csv && csv.csv.includes('Chitale'));
+
+  const backup = await localApi.handle('/api/backup/export');
+  assert.equal(backup.brands.length, 1);
+  assert.equal(backup.transactions.length, 2);
+
+  // Importing same backup skips duplicates, importing a new brand adds it cleanly
+  const imp1 = await localApi.handle('/api/backup/import', {
+    method: 'POST',
+    body: JSON.stringify(backup),
+  });
+  assert.equal(imp1.brandsAdded, 0);
+  assert.equal(imp1.entriesAdded, 0);
+
+  const imp2 = await localApi.handle('/api/backup/import', {
+    method: 'POST',
+    body: JSON.stringify({
+      brands: [{ id: 99, name: 'Amul' }],
+      transactions: [{ brand_id: 99, brand_name: 'Amul', quantity: 2500, tx_date: '2026-11-29' }],
+    }),
+  });
+  assert.equal(imp2.brandsAdded, 1);
+  assert.equal(imp2.entriesAdded, 1);
+});
+
+test('SQLite backup export & merge import + Vercel Cloud KV persistence across restarts', async () => {
+  const { request, cleanup } = createTestServer();
+  let sqliteBackup;
+  try {
+    const login = await request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'owner', password: '1234' }),
+    });
+    const cookie = login.res.headers.get('set-cookie').split(';')[0];
+
+    const me = await request('/api/auth/me', {}, cookie);
+    assert.equal(me.json.storageMode, 'sqlite');
+
+    await request(
+      '/api/brands/stock',
+      {
+        method: 'POST',
+        body: JSON.stringify({ brandName: 'Gowardhan', netAmount: 1800, txDate: '2026-11-29' }),
+      },
+      cookie
+    );
+
+    const exp = await request('/api/backup/export', {}, cookie);
+    assert.equal(exp.res.status, 200);
+    assert.equal(exp.json.brands.length, 1);
+    assert.equal(exp.json.transactions.length, 1);
+    sqliteBackup = exp.json;
+  } finally {
+    cleanup();
+  }
+
+  // Mock Upstash Redis / Vercel KV REST server
+  const kvMemory = new Map();
+  const kvServer = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+    req.on('end', () => {
+      assert.equal(req.headers.authorization, 'Bearer test-token');
+      const [cmd, key, val] = JSON.parse(body);
+      res.setHeader('Content-Type', 'application/json');
+      if (cmd === 'GET') {
+        res.end(JSON.stringify({ result: kvMemory.has(key) ? kvMemory.get(key) : null }));
+      } else if (cmd === 'SET') {
+        kvMemory.set(key, val);
+        res.end(JSON.stringify({ result: 'OK' }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Unsupported command' }));
+      }
+    });
+  });
+
+  await new Promise((resolve) => kvServer.listen(0, '127.0.0.1', resolve));
+  const kvUrl = `http://127.0.0.1:${kvServer.address().port}`;
+
+  try {
+    // Instance 1 (simulates first Vercel serverless invocation)
+    const inst1 = createApp({ kvUrl, kvToken: 'test-token', kvKey: 'om_test_state' });
+    const srv1 = inst1.app.listen(0);
+    const url1 = `http://127.0.0.1:${srv1.address().port}`;
+
+    const loginRes = await fetch(`${url1}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'owner', password: '1234' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const kvCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+    const impRes = await fetch(`${url1}/api/backup/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: kvCookie },
+      body: JSON.stringify(sqliteBackup),
+    });
+    const impJson = await impRes.json();
+    assert.equal(impJson.brandsAdded, 1);
+    assert.equal(impJson.entriesAdded, 1);
+    srv1.close();
+
+    // Instance 2 (simulates a brand-new serverless cold start reading from same KV)
+    const inst2 = createApp({ kvUrl, kvToken: 'test-token', kvKey: 'om_test_state' });
+    const srv2 = inst2.app.listen(0);
+    const url2 = `http://127.0.0.1:${srv2.address().port}`;
+
+    const me2 = await fetch(`${url2}/api/auth/me`, { headers: { Cookie: kvCookie } }).then((r) =>
+      r.json()
+    );
+    assert.equal(me2.authenticated, true);
+    assert.equal(me2.storageMode, 'cloud-kv');
+
+    const brands2 = await fetch(`${url2}/api/brands`, { headers: { Cookie: kvCookie } }).then((r) =>
+      r.json()
+    );
+    assert.equal(brands2.brands.length, 1);
+    assert.equal(brands2.brands[0].name, 'Gowardhan');
+    assert.equal(brands2.brands[0].total_added, 1800);
+    srv2.close();
+  } finally {
+    kvServer.close();
+  }
+});
+
+test('Vercel without Cloud KV configured signals browser-local mode cleanly without crashing', async () => {
+  const prevVercel = process.env.VERCEL;
+  const prevKvUrl = process.env.KV_REST_API_URL;
+  const prevUpstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+  process.env.VERCEL = '1';
+  delete process.env.KV_REST_API_URL;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+
+  try {
+    const { app } = createApp();
+    const srv = app.listen(0);
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    const me = await fetch(`${base}/api/auth/me`).then((r) => r.json());
+    assert.equal(me.cloudDbMissing, true);
+    assert.equal(me.storageMode, 'browser-local');
+    srv.close();
+
+    const apiEntry = require('../api/index');
+    assert.equal(typeof apiEntry, 'function');
+  } finally {
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+    if (prevKvUrl !== undefined) process.env.KV_REST_API_URL = prevKvUrl;
+    if (prevUpstashUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = prevUpstashUrl;
+  }
 });
